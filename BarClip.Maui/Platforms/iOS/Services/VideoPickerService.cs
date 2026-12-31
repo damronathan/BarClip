@@ -14,10 +14,33 @@ public class OutOfSpaceException : IOException
 
 public class VideoPickerService
 {
-        public async Task<List<PickedVideo>> PickVideosAsync(
+    public async Task<List<PickedVideo>> PickVideosAsync(
         Action? onSelectionConfirmed = null,
         IProgress<double>? progress = null)
     {
+        // Ask for photo library access BEFORE showing the picker. PHPicker itself doesn't need
+        // permission, but the import code below (PHAsset / PHAssetResource) does. Without this,
+        // the permission prompt appears after the user picks, the fetch comes back empty, and
+        // they have to pick again.
+        var status = PHPhotoLibrary.GetAuthorizationStatus(PHAccessLevel.ReadWrite);
+
+        if (status == PHAuthorizationStatus.NotDetermined)
+        {
+            status = await PHPhotoLibrary.RequestAuthorizationAsync(PHAccessLevel.ReadWrite);
+        }
+
+        if (status == PHAuthorizationStatus.Denied || status == PHAuthorizationStatus.Restricted)
+        {
+            SentrySdk.AddBreadcrumb($"Photo library access not granted: {status}");
+            await ShowPermissionDeniedAlertAsync(
+                "Photo Access Needed",
+                "BarClip needs access to your photo library to import videos. Please enable it in Settings.");
+
+            // Same result as the user cancelling the picker: nothing imported, no error.
+            return new List<PickedVideo>();
+        }
+
+        // Authorized or Limited: continue as before.
         var tcs = new TaskCompletionSource<List<PickedVideo>>();
 
         var config = new PHPickerConfiguration(PHPhotoLibrary.SharedPhotoLibrary)
@@ -51,7 +74,9 @@ public class VideoPickerService
         }
         else if (authStatus == AVAuthorizationStatus.Denied || authStatus == AVAuthorizationStatus.Restricted)
         {
-            await ShowCameraPermissionDeniedAlertAsync();
+            await ShowPermissionDeniedAlertAsync(
+                "Camera Access Needed",
+                "BarClip needs camera access to record videos. Please enable it in Settings.");
             return null;
         }
 
@@ -68,14 +93,12 @@ public class VideoPickerService
         return await tcs.Task;
     }
 
-    private async Task ShowCameraPermissionDeniedAlertAsync()
+    // Shared by the camera and photo library permission-denied paths.
+    private async Task ShowPermissionDeniedAlertAsync(string title, string message)
     {
         var tcs = new TaskCompletionSource<bool>();
 
-        var alert = UIAlertController.Create(
-            "Camera Access Needed",
-            "BarClip needs camera access to record videos. Please enable it in Settings.",
-            UIAlertControllerStyle.Alert);
+        var alert = UIAlertController.Create(title, message, UIAlertControllerStyle.Alert);
 
         alert.AddAction(UIAlertAction.Create("Cancel", UIAlertActionStyle.Cancel, _ => tcs.SetResult(false)));
         alert.AddAction(UIAlertAction.Create("Open Settings", UIAlertActionStyle.Default, _ =>
@@ -264,43 +287,5 @@ public class VideoPickerService
             }
         }
     }
-
-
-    //public async Task<FileResult?> CaptureVideoAsync()
-    //{
-    //    var authStatus = AVCaptureDevice.GetAuthorizationStatus(AVAuthorizationMediaType.Video);
-
-    //    if (authStatus == AVAuthorizationStatus.NotDetermined)
-    //    {
-    //        var granted = await AVCaptureDevice.RequestAccessForMediaTypeAsync(AVAuthorizationMediaType.Video);
-    //        if (!granted)
-    //        {
-    //            SentrySdk.AddBreadcrumb("Camera access denied on first request");
-    //            return null;
-    //        }
-    //    }
-    //    else if (authStatus == AVAuthorizationStatus.Denied || authStatus == AVAuthorizationStatus.Restricted)
-    //    {
-    //        await ShowCameraPermissionDeniedAlertAsync();
-    //        return null;
-    //    }
-
-    //    var tcs = new TaskCompletionSource<FileResult?>();
-
-    //    var picker = new UIImagePickerController
-    //    {
-    //        SourceType = UIImagePickerControllerSourceType.Camera,
-    //        MediaTypes = new string[] { "public.movie" },
-    //        VideoQuality = 0,
-    //        VideoMaximumDuration = 90
-    //    };
-
-    //    picker.Delegate = new CameraDelegate(tcs);
-
-    //    var vc = Platform.GetCurrentUIViewController();
-    //    vc?.PresentViewController(picker, true, null);
-
-    //    return await tcs.Task;
-    //}
-
 }
+
