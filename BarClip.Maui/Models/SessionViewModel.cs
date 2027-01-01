@@ -193,6 +193,13 @@ public partial class SessionViewModel : ObservableObject, IVideoLiftActions
 
             NavigateToPlayerRequested?.Invoke(processedVideo.FilePath);
         }
+        catch (OutOfSpaceException)
+        {
+            await (AlertRequested?.Invoke(
+                "Not Enough Storage",
+                "Your device is out of storage. Free up some space and try again.",
+                "OK") ?? Task.CompletedTask);
+        }
         finally
         {
             IsProcessing = false;
@@ -225,8 +232,18 @@ public partial class SessionViewModel : ObservableObject, IVideoLiftActions
 
         if (choice is null || !options.TryGetValue(choice, out var path))
             return;
+        try
+        {
+            await _videoEditor.SaveVideo(path);
+        }
+        catch (OutOfSpaceException)
+        {
+            await (AlertRequested?.Invoke(
+                "Not Enough Storage",
+                "Your device is out of storage. Free up some space and try again.",
+                "OK") ?? Task.CompletedTask);
+        }
 
-        await _videoEditor.SaveVideo(path);
         await (AlertRequested?.Invoke("Success", "Video saved successfully!", "OK") ?? Task.CompletedTask);
     }
     [RelayCommand]
@@ -267,6 +284,7 @@ public partial class SessionViewModel : ObservableObject, IVideoLiftActions
 
         try
         {
+            DeviceDisplay.Current.KeepScreenOn = true;
             var fullVideoPath = Path.Combine(_sessionFolderPaths.Session, $"{_sessionId}.MOV");
 
             if (File.Exists(fullVideoPath))
@@ -322,9 +340,17 @@ public partial class SessionViewModel : ObservableObject, IVideoLiftActions
             NavigateToPlayerRequested?.Invoke(fullVideoPath);
 
         }
+        catch (OutOfSpaceException)
+        {
+            await (AlertRequested?.Invoke(
+                "Not Enough Storage",
+                "Your device is out of storage. Free up some space and try again.",
+                "OK") ?? Task.CompletedTask);
+        }
         finally
         {
             IsProcessing = false;
+            DeviceDisplay.Current.KeepScreenOn = false;
         }
     }
 
@@ -481,6 +507,13 @@ public partial class SessionViewModel : ObservableObject, IVideoLiftActions
         });
             }
         }
+        catch (OutOfSpaceException)
+        {
+            await (AlertRequested?.Invoke(
+                "Not Enough Storage",
+                "Your device is out of storage. Free up some space and try again.",
+                "OK") ?? Task.CompletedTask);
+        }
         finally
         {
             DeviceDisplay.Current.KeepScreenOn = false;
@@ -496,6 +529,7 @@ public partial class SessionViewModel : ObservableObject, IVideoLiftActions
         // Files for the video currently being processed, so a mid-video failure can clean up.
         string? currentOriginalPath = null;
         string? currentCompressedPath = null;
+        Guid? currentVideoId = null;
 
         try
         {
@@ -524,6 +558,7 @@ public partial class SessionViewModel : ObservableObject, IVideoLiftActions
 
                 var (user, session) = await _sessionService.GetSession(_sessionId);
                 var video = await _videoService.CreateOriginalVideo(user, session, picked.CreatedTime);
+                currentVideoId = video.Id;
                 SentrySdk.AddBreadcrumb($"Video record created: {video.Id}");
 
                 currentOriginalPath = Path.Combine(_sessionFolderPaths.Original, $"{video.Id}.MOV");
@@ -540,6 +575,7 @@ public partial class SessionViewModel : ObservableObject, IVideoLiftActions
                 // This video is fully done.
                 currentOriginalPath = null;
                 currentCompressedPath = null;
+
             }
 
             await _videoEditor.ExtractThumbnails(_sessionFolderPaths.Original, _sessionFolderPaths.Thumbnails);
@@ -551,17 +587,21 @@ public partial class SessionViewModel : ObservableObject, IVideoLiftActions
         }
         catch (Exception ex)
         {
-            SentrySdk.CaptureException(ex);
-
-            // Remove the half-processed video's files so they don't eat storage.
-            // TODO: also delete its DB record with whatever delete method you have,
-            // otherwise you'll have a lift with no video behind it.
             TryDeleteFile(currentOriginalPath);
             TryDeleteFile(currentCompressedPath);
+            if (currentVideoId is Guid id)
+                await _videoService.DeleteVideo(id);
 
-            await (AlertRequested?.Invoke("Error", ex.Message, "OK") ?? Task.CompletedTask);
-            System.Diagnostics.Debug.WriteLine($"Processing Error: {ex}");
-            System.Diagnostics.Debug.WriteLine($"Stack: {ex.StackTrace}");
+            DeviceDisplay.Current.KeepScreenOn = false;
+
+            var outOfSpace = ex is OutOfSpaceException;
+            if (!outOfSpace)
+                SentrySdk.CaptureException(ex);
+
+            await (AlertRequested?.Invoke(
+                outOfSpace ? "Not Enough Storage" : "Error",
+                outOfSpace ? "Free up some space and try again." : ex.Message,
+                "OK") ?? Task.CompletedTask);
         }
         finally
         {

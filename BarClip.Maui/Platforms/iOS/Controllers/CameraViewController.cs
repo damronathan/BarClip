@@ -245,6 +245,14 @@ public class CameraViewController : UIViewController
 
         public override void FinishedRecording(AVCaptureFileOutput captureOutput, NSUrl outputFileUrl, NSObject[] connections, NSError error)
         {
+            if (error != null && error.Code == (long)AVError.DiskFull)
+            {
+                TryDelete(outputFileUrl.Path);
+                _vc.DismissViewController(true, () =>
+                    _tcs.TrySetException(new OutOfSpaceException()));
+                return;
+            }
+
             if (error != null)
             {
                 SentrySdk.CaptureException(new Exception(error.LocalizedDescription));
@@ -256,6 +264,19 @@ public class CameraViewController : UIViewController
             }
 
             _vc.DismissViewController(true, null);
+        }
+
+        private static void TryDelete(string? path)
+        {
+            try
+            {
+                if (path != null && File.Exists(path))
+                    File.Delete(path);
+            }
+            catch (Exception ex)
+            {
+                SentrySdk.CaptureException(ex);
+            }
         }
     }
 }
