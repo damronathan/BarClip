@@ -79,9 +79,9 @@ public partial class SessionViewModel : ObservableObject, IVideoLiftActions
     public async Task InitializeAsync(Guid sessionId)
     {
         _sessionId = sessionId;
+        SessionTitle = await _sessionService.GetSessionTitle(sessionId);
         await LoadLiftVideos();
         IsSessionProcessed = File.Exists(Path.Combine(_sessionFolderPaths.Session, $"{_sessionId}.MOV"));
-        _sessionTitle = await _sessionService.GetSessionTitle(sessionId);
     }
     private async Task LoadLiftVideos()
     {
