@@ -53,6 +53,26 @@ public class SessionService
         var user = session.User;
         return (user, session);
     }
+    public async Task<string?> GetSessionTitle(Guid sessionId)
+    {
+        try
+        {
+            var session = await _repo.GetSessionByIdAsync(sessionId);
+            if (session == null)
+            {
+                throw new Exception("Session not found");
+            }
+            return session.Title;
+        }
+        catch (Exception ex)
+        {
+            // Log the exception if necessary
+            throw new Exception("Error retrieving session name", ex);
+        }
+    }
+        
+       
+    
     public async Task<List<Session>> GetAllSessions()
     {
         return await _repo.GetAllSessionsAsync();

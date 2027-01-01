@@ -17,7 +17,7 @@ public partial class SessionPage : ContentPage
     {
         get => _sessionIdString;
         set
-        {
+        {   
             _sessionIdString = value;
             if (Guid.TryParse(value, out var guid))
                 _sessionId = guid;

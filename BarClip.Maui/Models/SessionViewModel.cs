@@ -36,6 +36,9 @@ public partial class SessionViewModel : ObservableObject, IVideoLiftActions
     private string _statusText;
 
     [ObservableProperty]
+    private string? _sessionTitle;
+
+    [ObservableProperty]
     private bool _isSessionProcessed;
 
     [ObservableProperty]
@@ -78,7 +81,7 @@ public partial class SessionViewModel : ObservableObject, IVideoLiftActions
         _sessionId = sessionId;
         await LoadLiftVideos();
         IsSessionProcessed = File.Exists(Path.Combine(_sessionFolderPaths.Session, $"{_sessionId}.MOV"));
-
+        _sessionTitle = await _sessionService.GetSessionTitle(sessionId);
     }
     private async Task LoadLiftVideos()
     {
