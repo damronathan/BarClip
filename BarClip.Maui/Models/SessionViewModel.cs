@@ -195,23 +195,10 @@ public partial class SessionViewModel : ObservableObject, IVideoLiftActions
 
             NavigateToPlayerRequested?.Invoke(processedVideo.FilePath);
         }
-        catch (OutOfSpaceException)
-        {
-            await (AlertRequested?.Invoke(
-                "Not Enough Storage",
-                "Your device is out of storage. Free up some space and try again.",
-                "OK") ?? Task.CompletedTask);
-        }
         catch (Exception ex)
         {
-            // Any other failure (AVFoundation errors, corrupt video, etc.): report it and show
-            // an alert instead of letting the exception crash the app.
-            SentrySdk.CaptureException(ex);
-
-            await (AlertRequested?.Invoke(
-                "Trim Failed",
-                "Something went wrong while trimming this video. If your phone is low on storage, free up some space and try again.",
-                "OK") ?? Task.CompletedTask);
+            System.Diagnostics.Debug.WriteLine($"Processing error: {ex}");
+            await (AlertRequested?.Invoke("Error Processing Video", ex.Message, "OK") ?? Task.CompletedTask);
         }
         finally
         {
@@ -248,12 +235,10 @@ public partial class SessionViewModel : ObservableObject, IVideoLiftActions
         {
             await _videoEditor.SaveVideo(path);
         }
-        catch (OutOfSpaceException)
+        catch (Exception ex)
         {
-            await (AlertRequested?.Invoke(
-                "Not Enough Storage",
-                "Your device is out of storage. Free up some space and try again.",
-                "OK") ?? Task.CompletedTask);
+            System.Diagnostics.Debug.WriteLine($"Save error: {ex}");
+            await (AlertRequested?.Invoke("Couldn't Save Video", ex.Message, "OK") ?? Task.CompletedTask);
         }
 
         await (AlertRequested?.Invoke("Success", "Video saved successfully!", "OK") ?? Task.CompletedTask);
@@ -352,12 +337,10 @@ public partial class SessionViewModel : ObservableObject, IVideoLiftActions
             NavigateToPlayerRequested?.Invoke(fullVideoPath);
 
         }
-        catch (OutOfSpaceException)
+        catch (Exception ex)
         {
-            await (AlertRequested?.Invoke(
-                "Not Enough Storage",
-                "Your device is out of storage. Free up some space and try again.",
-                "OK") ?? Task.CompletedTask);
+            System.Diagnostics.Debug.WriteLine($"Processing error: {ex}");
+            await (AlertRequested?.Invoke("Error Processing Video", ex.Message, "OK") ?? Task.CompletedTask);
         }
         finally
         {
@@ -481,21 +464,10 @@ public partial class SessionViewModel : ObservableObject, IVideoLiftActions
                 await AddVideosToSessionAsync(videos);
             }
         }
-        catch (OutOfSpaceException)
-        {
-            await (AlertRequested?.Invoke(
-                "Not Enough Storage",
-                "Your device is out of storage. Free up some space and try again.",
-                "OK") ?? Task.CompletedTask);
-        }
         catch (Exception ex)
         {
-            // The picker already reported this to Sentry.
             System.Diagnostics.Debug.WriteLine($"Pick error: {ex}");
-            await (AlertRequested?.Invoke(
-                "Couldn't Load Video",
-                "The video couldn't be loaded. If it's stored in iCloud, check your connection and try again.",
-                "OK") ?? Task.CompletedTask);
+            await (AlertRequested?.Invoke("Couldn't Load Video", ex.Message, "OK") ?? Task.CompletedTask);
         }
         finally
         {
@@ -519,12 +491,10 @@ public partial class SessionViewModel : ObservableObject, IVideoLiftActions
         });
             }
         }
-        catch (OutOfSpaceException)
+        catch (Exception ex)
         {
-            await (AlertRequested?.Invoke(
-                "Not Enough Storage",
-                "Your device is out of storage. Free up some space and try again.",
-                "OK") ?? Task.CompletedTask);
+            System.Diagnostics.Debug.WriteLine($"Recording error: {ex}");
+            await (AlertRequested?.Invoke("Error Capturing Video", ex.Message, "OK") ?? Task.CompletedTask);
         }
         finally
         {
