@@ -174,6 +174,7 @@ public partial class SessionViewModel : ObservableObject, IVideoLiftActions
 
         try
         {
+            DeviceDisplay.Current.KeepScreenOn = true;
             await _liftService.UpdateLift(vm.Lift);
             var processedVideo = await Task.Run(() => _videoEditor.ProcessVideo(
                 _sessionFolderPaths,
@@ -195,6 +196,7 @@ public partial class SessionViewModel : ObservableObject, IVideoLiftActions
         finally
         {
             IsProcessing = false;
+            DeviceDisplay.Current.KeepScreenOn = false;
         }
     }
 
@@ -466,14 +468,22 @@ public partial class SessionViewModel : ObservableObject, IVideoLiftActions
     [RelayCommand]
     private async Task CaptureVideoForSessionAsync()
     {
-        var video = await _picker.CaptureVideoAsync();
-        if (video != null)
+        try
         {
-            // A video that was just recorded was filmed "now".
-            await AddVideosToSessionAsync(new List<PickedVideo>
+            DeviceDisplay.Current.KeepScreenOn = true;
+            var video = await _picker.CaptureVideoAsync();
+            if (video != null)
+            {
+                // A video that was just recorded was filmed "now".
+                await AddVideosToSessionAsync(new List<PickedVideo>
         {
             new PickedVideo(video.FullPath, DateTime.Now)
         });
+            }
+        }
+        finally
+        {
+            DeviceDisplay.Current.KeepScreenOn = false;
         }
     }
 
@@ -494,6 +504,7 @@ public partial class SessionViewModel : ObservableObject, IVideoLiftActions
                 return;
             }
 
+            DeviceDisplay.Current.KeepScreenOn = true;
             IsProcessing = true;
             Progress = 0;
             StatusText = "Adding Videos...";
@@ -566,6 +577,7 @@ public partial class SessionViewModel : ObservableObject, IVideoLiftActions
             }
             IsSessionProcessed = false;
             IsProcessing = false;
+            DeviceDisplay.Current.KeepScreenOn = false;
         }
     }
 
