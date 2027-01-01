@@ -130,7 +130,6 @@ public partial class SessionViewModel : ObservableObject, IVideoLiftActions
         }
         HasVideos = LiftVideos.Any();
     }
-
     public async Task ProcessLiftVideoAsync(LiftVideoViewModel vm)
     {
         var index = LiftVideos.IndexOf(vm) + 1;
@@ -203,13 +202,23 @@ public partial class SessionViewModel : ObservableObject, IVideoLiftActions
                 "Your device is out of storage. Free up some space and try again.",
                 "OK") ?? Task.CompletedTask);
         }
+        catch (Exception ex)
+        {
+            // Any other failure (AVFoundation errors, corrupt video, etc.): report it and show
+            // an alert instead of letting the exception crash the app.
+            SentrySdk.CaptureException(ex);
+
+            await (AlertRequested?.Invoke(
+                "Trim Failed",
+                "Something went wrong while trimming this video. If your phone is low on storage, free up some space and try again.",
+                "OK") ?? Task.CompletedTask);
+        }
         finally
         {
             IsProcessing = false;
             DeviceDisplay.Current.KeepScreenOn = false;
         }
     }
-
     public async Task SaveLiftVideoAsync(LiftVideoViewModel vm)
     {
         if (ActionSheetRequested is null)
